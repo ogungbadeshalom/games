@@ -17,10 +17,11 @@ jobs:
         with:
           ref: 'master'
           fetch-depth: 0
-      - name: Add upstream
+      # git merge needs an identity to create a merge commit; the runner has none.
+      - name: Set git identity
         run: |
-          git remote add upstream https://github.com/leereilly/games.git || true
-          git fetch upstream master
+          git config user.name "Shalom Ogungbade"
+          git config user.email "badeshalom@gmail.com"
       - name: Merge upstream
         run: |
           if git merge --no-edit upstream/master --ff-only 2>/dev/null; then
@@ -28,8 +29,10 @@ jobs:
           elif git merge --no-edit upstream/master; then
             echo "merged"
           else
+            OTHER_CONFLICTS=$(git diff --name-only --diff-filter=U | tr '\n' ' ')
             git merge --abort
             echo "conflict=true" >> "$GITHUB_ENV"
+            echo "REAL_CONFLICTS=$OTHER_CONFLICTS" >> "$GITHUB_ENV"
           fi
       - name: Push
         if: env.conflict != 'true'
@@ -46,6 +49,8 @@ jobs:
               await github.rest.issues.create({
                 owner: context.repo.owner, repo: context.repo.repo,
                 title: 'upstream sync conflict - needs manual merge',
-                body: 'leereilly/games could not be merged automatically. Fix: git fetch upstream && git merge upstream/master, resolve, push.'
+                body: 'Upstream could not be merged automatically.'
+                  + (process.env.REAL_CONFLICTS ? '\n\nConflicting files: ' + process.env.REAL_CONFLICTS : '')
+                  + '\n\nFix: git fetch upstream && git merge upstream/master, resolve, push.'
               });
             }
